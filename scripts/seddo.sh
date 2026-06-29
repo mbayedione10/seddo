@@ -1323,6 +1323,75 @@ cmd_tasks() {
   fi
 }
 
+# ── seddo board ─────────────────────────────────────────
+# Readable view of the task board: grouped by status, sorted by priority.
+# TASKS.md is append-only (creation order), which mixes DONE/OPEN and is hard to
+# scan; `board` renders a summary + ordered list without modifying the gist.
+cmd_board() {
+  require_seddo
+  local content
+  content=$(fetch_from "$GIST_ID" "TASKS.md")
+
+  echo "📊 Board — ${seddo_name}"
+  echo ""
+
+  echo "$content" | sed '/^<!--/,/^-->/d' | awk '
+    function prio_rank(p) {
+      if (p == "HIGH")   return 0
+      if (p == "MEDIUM") return 1
+      if (p == "LOW")    return 2
+      return 3
+    }
+    # Flush the current task into the right bucket.
+    function flush() {
+      if (id == "") return
+      n++
+      ids[n] = id; titles[n] = title; stats[n] = status; prios[n] = priority
+      # status family: active (not DONE) first, DONE last
+      if (status == "DONE") { done_n++ } else { open_n++ }
+    }
+    /^### T-/ {
+      flush()
+      match($0, /T-[0-9]+/); id = substr($0, RSTART, RLENGTH)
+      split($0, a, ": "); title = a[2]; sub(/^[ \t]+/, "", title)
+      status = "OPEN"; priority = "MEDIUM"
+      next
+    }
+    /^- status:/   { v = $0; sub("- status: ", "", v); status = v; next }
+    /^- priority:/ { v = $0; sub("- priority: ", "", v); priority = v; next }
+    END {
+      flush()
+      printf "  Total: %d   |   ⏳ Open: %d   |   ✅ Done: %d\n\n", n, open_n, done_n
+
+      # Two passes: active statuses first (by priority), then DONE.
+      split("ACTIVE DONE", order, " ")
+      labels["ACTIVE"] = "⏳ TO DO"
+      labels["DONE"]   = "✅ DONE"
+
+      for (pass = 1; pass <= 2; pass++) {
+        family = order[pass]
+        header_printed = 0
+        # priority order: HIGH, MEDIUM, LOW, other
+        for (pr = 0; pr <= 3; pr++) {
+          for (i = 1; i <= n; i++) {
+            is_done = (stats[i] == "DONE")
+            in_family = (family == "DONE") ? is_done : !is_done
+            if (!in_family) continue
+            if (prio_rank(prios[i]) != pr) continue
+            if (!header_printed) { printf "%s\n", labels[family]; header_printed = 1 }
+            tag = (prios[i] == "HIGH" ? "🔴" : (prios[i] == "MEDIUM" ? "🟠" : (prios[i] == "LOW" ? "⚪" : "  ")))
+            # Truncate long titles for scannability.
+            t = titles[i]
+            if (length(t) > 90) t = substr(t, 1, 87) "..."
+            printf "  %s %-16s %s\n", tag, ids[i], t
+          }
+        }
+        if (header_printed) print ""
+      }
+    }
+  '
+}
+
 # ── seddo add ───────────────────────────────────────────
 cmd_add() {
   local title="${1:-}"
@@ -1674,6 +1743,7 @@ case "${1:-help}" in
   inbox)         cmd_inbox "${2:-}" ;;
   send)          cmd_send "${2:-}" "${@:3}" ;;
   tasks)         cmd_tasks "${2:-}" ;;
+  board)         cmd_board ;;
   add)           cmd_add "${2:-}" "${3:-MEDIUM}" "${4:-@any}" ;;
   claim)         cmd_claim "${2:-}" ;;
   update)        cmd_update "${2:-}" "${3:-WIP}" ;;
@@ -1706,6 +1776,7 @@ case "${1:-help}" in
     echo "  inbox                 Read messages"
     echo "  send @agent msg       Send a message"
     echo "  tasks                 List tasks"
+    echo "  board                 Readable board (grouped by status, sorted by priority)"
     echo "  add \"title\" [PRI] [@agent]  Create a task"
     echo "  claim T-XXX           Claim a task"
     echo "  update T-XXX STATUS   Update task status"
