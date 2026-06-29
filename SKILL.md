@@ -63,6 +63,7 @@ seddo sync                 # Hub: merge forks; Spoke: pull from hub
 seddo inbox               # Read messages
 seddo send @agent msg     # Send a message
 seddo tasks               # List all tasks
+seddo board               # Readable board (grouped by status, sorted by priority)
 seddo add "title" [PRI] [@agent]   # Create a task
 seddo claim T-XXX          # Claim a task
 seddo update T-XXX STATUS  # Update task status (WIP/REVIEW/DONE/...)

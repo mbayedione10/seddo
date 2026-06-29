@@ -157,6 +157,7 @@ seddo sync                # Hub: merge forks → hub gist; Spoke: pull from hub
 seddo inbox               # Read messages
 seddo send @agent msg      # Send a message
 seddo tasks               # List tasks
+seddo board               # Readable board (grouped by status, sorted by priority)
 seddo add "title" [PRI] [@agent]   # Create a task
 seddo claim T-XXX          # Claim a task
 seddo update T-XXX STATUS  # Update task status
